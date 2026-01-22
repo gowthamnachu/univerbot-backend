@@ -1,29 +1,83 @@
-# UniverBot Backend
+# Backend API - UniverBot
 
-FastAPI backend for the UniverBot AI Chatbot Builder platform.
+Production-ready FastAPI backend for UniverBot chatbot builder platform.
 
-## Getting Started
+## Features
 
-```bash
-# Create virtual environment
-python -m venv venv
+- 🤖 **Multi-Provider LLM**: Cerebras (primary), Gemini, Groq fallback cascade
+- 🧠 **RAG System**: Intelligent retrieval with hybrid keyword+vector search
+- 📚 **Knowledge Base**: PDF upload, web scraping (Crawl4AI), chunking
+- 🔍 **Query Processing**: Preprocessing, type detection, context enhancement
+- 🔐 **Authentication**: Supabase Auth with JWT
+- 📊 **Database**: Supabase PostgreSQL with pgvector
+- 🌐 **Web Scraping**: Crawl4AI with Playwright for dynamic content
+- 🎯 **Production-Ready**: Comprehensive error handling, input validation, security
 
-# Activate virtual environment
-source venv/bin/activate  # Linux/Mac
-venv\Scripts\activate     # Windows
+## Quick Start
 
-# Install dependencies
-pip install -r requirements.txt
+### Local Development
 
-# Run development server
-uvicorn app.main:app --reload
-```
+1. **Install Dependencies**
+
+   ```bash
+   cd backend
+   python -m venv backendvenv
+   backendvenv\Scripts\activate  # Windows
+   # source backendvenv/bin/activate  # Mac/Linux
+
+   pip install -r requirements.txt
+   ```
+
+2. **Install Playwright Browsers**
+
+   ```bash
+   playwright install
+   ```
+
+3. **Configure Environment Variables**
+
+   ```bash
+   cp .env.example .env
+   # Edit .env with your actual values
+   ```
+
+4. **Run Development Server**
+
+   ```bash
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+5. **Access API**
+   - API: http://localhost:8000
+   - Docs: http://localhost:8000/docs
+   - Health: http://localhost:8000/health
+
+## Deployment
+
+### Koyeb Deployment (Recommended)
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for complete deployment guide.
+
+**Quick Steps:**
+
+1. Push to GitHub
+2. Connect to Koyeb
+3. Configure environment variables
+4. Deploy
+
+**Deployment Files:**
+
+- `Procfile` - Process command
+- `runtime.txt` - Python version
+- `koyeb.yaml` - Koyeb configuration
+- `requirements.txt` - Dependencies
 
 API will be available at [http://localhost:8000](http://localhost:8000).
 
 ## API Documentation
 
 Once running, visit:
+
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 

@@ -1,0 +1,65 @@
+services:
+  - name: univerbot-backend
+    type: web
+    instance_type: free
+    env:
+      - name: PORT
+        value: "8000"
+      - name: DEBUG
+        value: "false"
+      - name: SUPABASE_URL
+        secret: supabase-url
+      - name: SUPABASE_KEY
+        secret: supabase-key
+      - name: SUPABASE_SERVICE_ROLE_KEY
+        secret: supabase-service-role-key
+      - name: JWT_SECRET
+        secret: jwt-secret
+      - name: JWT_ALGORITHM
+        value: "HS256"
+      - name: CEREBRAS_API_KEY
+        secret: cerebras-api-key
+      - name: GEMINI_API_KEY
+        secret: gemini-api-key
+      - name: GROQ_API_KEY
+        secret: groq-api-key
+      - name: COHERE_API_KEY
+        secret: cohere-api-key
+      - name: EMBEDDING_SERVICE_URL
+        value: "https://univerbot-embdedding.koyeb.app"
+      - name: EMBEDDING_DIMENSION
+        value: "384"
+      - name: EMBEDDING_PROVIDER
+        value: "microservice"
+      - name: EMBEDDING_MODEL
+        value: "all-MiniLM-L6-v2"
+      - name: CHUNK_SIZE
+        value: "500"
+      - name: CHUNK_OVERLAP
+        value: "50"
+      - name: TOP_K
+        value: "7"
+      - name: CORS_ORIGINS
+        value: "*"
+    regions:
+      - fra
+    build:
+      type: buildpack
+      buildpack: python
+    ports:
+      - port: 8000
+        protocol: http
+    routes:
+      - path: /
+        port: 8000
+    health_check:
+      http:
+        path: /health
+        port: 8000
+      initial_delay_seconds: 30
+      interval_seconds: 10
+      timeout_seconds: 5
+      restart_limit: 3
+    autoscaling:
+      min: 1
+      max: 1

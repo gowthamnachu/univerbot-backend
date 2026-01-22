@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     # App
     app_name: str = "UniverBot API"
     debug: bool = False
+    port: int = 8000
     
     # Supabase
     supabase_url: str
