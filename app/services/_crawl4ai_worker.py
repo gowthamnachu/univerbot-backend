@@ -68,30 +68,51 @@ def get_browser_config():
     )
 
 
-def get_crawler_config(use_cache: bool = False, wait_for_js: bool = True):
+def get_crawler_config(use_cache: bool = False, wait_for_js: bool = True, minimal: bool = False):
     """
     Get crawler configuration optimized for JavaScript-heavy sites.
     Extracts all content: buttons, links, headings, paragraphs, etc.
+    
+    Args:
+        use_cache: Enable caching for repeat visits
+        wait_for_js: Execute JS to scroll and wait for lazy content
+        minimal: Use minimal config (faster, more reliable for stubborn sites)
     """
     from crawl4ai import CrawlerRunConfig, CacheMode
     
     # JavaScript to wait for content and scroll page
     js_code = """
-    // Wait for React/Next.js hydration
-    await new Promise(r => setTimeout(r, 3000));
+    // Wait for initial JS hydration
+    await new Promise(r => setTimeout(r, 2000));
     
     // Scroll to load lazy content
     const scrollHeight = document.body.scrollHeight;
     const scrollStep = Math.min(scrollHeight / 5, 500);
     for (let i = 0; i < scrollHeight; i += scrollStep) {
         window.scrollTo(0, i);
-        await new Promise(r => setTimeout(r, 200));
+        await new Promise(r => setTimeout(r, 150));
     }
     window.scrollTo(0, 0);
     
     // Final wait for any triggered content
-    await new Promise(r => setTimeout(r, 2000));
+    await new Promise(r => setTimeout(r, 1000));
     """
+    
+    if minimal:
+        # Minimal config: fast, no JS execution, short waits
+        # Good for sites that block or have heavy ads/trackers
+        return CrawlerRunConfig(
+            magic=False,
+            cache_mode=CacheMode.ENABLED if use_cache else CacheMode.BYPASS,
+            word_count_threshold=1,
+            excluded_tags=['script', 'style', 'noscript'],
+            wait_until="commit",  # Return as soon as response is received
+            page_timeout=30000,  # 30 second timeout
+            delay_before_return_html=3.0,  # Brief wait for basic rendering
+            process_iframes=False,
+            remove_forms=False,
+            scan_full_page=True,
+        )
     
     return CrawlerRunConfig(
         # Magic mode for better extraction
@@ -105,10 +126,11 @@ def get_crawler_config(use_cache: bool = False, wait_for_js: bool = True):
         remove_overlay_elements=False,  # Keep all elements
         excluded_tags=['script', 'style', 'noscript'],  # Only remove non-content tags
         
-        # Wait for JavaScript to fully load
-        wait_until="networkidle",  # Wait for network activity to stop
+        # Use domcontentloaded instead of networkidle
+        # networkidle never fires on sites with ads/trackers/analytics
+        wait_until="domcontentloaded",
         page_timeout=60000,  # 60 seconds timeout for slow sites
-        delay_before_return_html=10.0,  # Wait 10 seconds for JS to execute
+        delay_before_return_html=5.0,  # Wait 5 seconds for JS to render after DOM ready
         
         # Process all content
         process_iframes=False,  # Avoid errors
@@ -166,16 +188,29 @@ def extract_content(result) -> str:
 async def crawl_single(url: str, use_cache: bool = False, max_retries: int = 2) -> dict:
     """Crawl a single URL with robust error handling and fallbacks.
     
-    Tries progressively simpler methods if complex parsing fails.
+    Uses progressively simpler strategies on each retry:
+      Attempt 0: Full config (domcontentloaded + JS scrolling + magic mode)
+      Attempt 1: No JS execution (domcontentloaded + magic mode, no custom JS)
+      Attempt 2: Minimal config (commit wait strategy, no magic, fast)
     """
     last_error = None
+    
+    # Define configs for each attempt - progressively simpler
+    configs = [
+        get_crawler_config(use_cache, wait_for_js=True, minimal=False),   # Full
+        get_crawler_config(use_cache, wait_for_js=False, minimal=False),  # No JS scrolling
+        get_crawler_config(use_cache, wait_for_js=False, minimal=True),   # Minimal/fast
+    ]
     
     for attempt in range(max_retries + 1):
         try:
             from crawl4ai import AsyncWebCrawler
             
             browser_config = get_browser_config()
-            crawler_config = get_crawler_config(use_cache)
+            crawler_config = configs[min(attempt, len(configs) - 1)]
+            
+            config_name = ["full", "no-JS", "minimal"][min(attempt, 2)]
+            print(f"🔄 Attempt {attempt + 1}/{max_retries + 1} with {config_name} config...")
             
             async with AsyncWebCrawler(config=browser_config) as crawler:
                 result = await crawler.arun(url=url, config=crawler_config)
@@ -185,6 +220,7 @@ async def crawl_single(url: str, use_cache: bool = False, max_retries: int = 2) 
                     content = extract_content(result)
                     
                     if content and len(content) >= 50:
+                        print(f"✅ Attempt {attempt + 1} succeeded with {len(content)} chars")
                         return {
                             "content": content,
                             "error": None,
@@ -197,12 +233,7 @@ async def crawl_single(url: str, use_cache: bool = False, max_retries: int = 2) 
                 else:
                     last_error = result.error_message or "Crawl failed"
                 
-                # On first failure, try again with even simpler config
-                if attempt == 0:
-                    print(f"⚠️ First attempt failed ({last_error}), trying with minimal config...")
-                    # Retry with minimal config on next iteration
-                    crawler_config = get_crawler_config(use_cache, wait_for_js=False)
-                    continue
+                print(f"⚠️ Attempt {attempt + 1} failed: {last_error}")
                     
         except Exception as e:
             import traceback

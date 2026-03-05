@@ -1,6 +1,7 @@
 from typing import List
 from pypdf import PdfReader
 import io
+import os
 import tiktoken
 
 from app.config import settings
@@ -85,15 +86,55 @@ def extract_text_from_txt(content: bytes) -> str:
         return content.decode('latin-1')
 
 
+def extract_text_from_docx(content: bytes) -> str:
+    """Extract text from DOCX file."""
+    try:
+        from docx import Document
+    except ImportError:
+        raise ValueError(
+            "python-docx is not installed. Install it with: pip install python-docx"
+        )
+    
+    doc_file = io.BytesIO(content)
+    doc = Document(doc_file)
+    
+    text = ""
+    for paragraph in doc.paragraphs:
+        if paragraph.text.strip():
+            text += paragraph.text + "\n\n"
+    
+    # Also extract text from tables
+    for table in doc.tables:
+        for row in table.rows:
+            row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+            if row_text:
+                text += row_text + "\n"
+        text += "\n"
+    
+    return text.strip()
+
+
 async def process_document(content: bytes, filename: str, content_type: str) -> List[str]:
-    """Process a document and return chunks."""
-    # Extract text based on file type
-    if content_type == "application/pdf":
+    """Process a document and return chunks.
+    
+    Uses file extension for format detection since browsers send
+    inconsistent MIME types (e.g., .md files may be sent as
+    application/octet-stream).
+    """
+    # Determine file type from extension (more reliable than content_type)
+    ext = os.path.splitext(filename or "")[1].lower().lstrip(".")
+    
+    if ext == "pdf" or (not ext and content_type == "application/pdf"):
         text = extract_text_from_pdf(content)
-    elif content_type in ["text/plain", "text/markdown"]:
+    elif ext == "docx":
+        text = extract_text_from_docx(content)
+    elif ext in ["txt", "md", "markdown", "text"] or content_type in ["text/plain", "text/markdown"]:
         text = extract_text_from_txt(content)
     else:
-        raise ValueError(f"Unsupported file type: {content_type}")
+        raise ValueError(f"Unsupported file type: .{ext} ({content_type})")
+    
+    if not text or not text.strip():
+        raise ValueError("No text content could be extracted from the file.")
     
     # Clean up text
     text = text.replace('\r\n', '\n')
